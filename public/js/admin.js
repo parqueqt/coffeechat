@@ -8,7 +8,6 @@ const DESKTOP_DAYS = 7;
 const MOBILE_DAYS = 3;
 const MOBILE_BREAKPOINT = 640;
 const MAX_DAYS_AHEAD = 180;
-const ADMIN_POLL_MS = 10000;
 const TOAST_MS = 8000;
 const TOUCH_SLOP_PX = 10;
 const HOST_NAMES = { hyunwoo: "박현우", minseok: "박민석" };
@@ -66,7 +65,10 @@ function showAdminScreen() {
   resetView();
 }
 
+let markDashboardPoll = () => {};
+
 async function refreshDashboard() {
+  markDashboardPoll();
   const out = await callApi("/api/admin/dashboard", "GET");
   if (!out.ok) return;
   if (!out.host) {
@@ -312,7 +314,7 @@ async function uploadWindow(dates, start, end) {
   if (!out.ok) return out.error === "past_date" ? "⚠️ 지난 날짜에는 올릴 수 없어요." : "⚠️ 올리지 못했어요. 잠시 후 다시 시도해주세요.";
   await refreshDashboard().catch(() => {});
   const when = dates.length > 1 ? `${dates.length}일` : dateLabel(dates[0]);
-  return `✅ ${when} ${timeRange(start, end)} 올렸어요. 신청 화면에 바로 반영돼요.`;
+  return `✅ ${when} ${timeRange(start, end)} 올렸어요. 신청 화면에도 곧 반영돼요.`;
 }
 
 async function removeWindow(date, start, end) {
@@ -341,7 +343,7 @@ function closeSheet() {
   renderSheet();
 }
 
-// 추가 폼은 입력 중일 수 있으니 10초 새로고침이 다시 그리지 않는다.
+// 추가 폼은 입력 중일 수 있으니 자동 새로고침이 다시 그리지 않는다.
 function renderSheet() {
   if (admin.sheet?.kind === "add") return;
   const body = sheetBodyHTML();
@@ -454,7 +456,12 @@ $("#myWindows").addEventListener("click", (e) => {
   if (chip) removeWindow(chip.dataset.date, Number(chip.dataset.start), Number(chip.dataset.end));
 });
 
+$("#refreshDashboardBtn").addEventListener("click", () => {
+  if (admin.host) refreshDashboard().catch(() => {});
+});
+
+markDashboardPoll = createPoller(
+  () => Boolean(admin.host) && !document.hidden,
+  () => refreshDashboard()
+);
 refreshDashboard().catch(() => {});
-setInterval(() => {
-  if (admin.host && !document.hidden) refreshDashboard().catch(() => {});
-}, ADMIN_POLL_MS);
