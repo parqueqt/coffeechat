@@ -6,6 +6,9 @@ import * as adminSession from "../api/admin/session.js";
 import * as bookings from "../api/bookings.js";
 import * as schedule from "../api/schedule.js";
 
+// 개발용 환경 변수를 물려받아도 API 테스트의 예약은 이 프로세스의 메모리에만 쓴다.
+for (const key of ["SUPABASE_URL", "SUPABASE_KEY", "COFFEECHAT_DB_SECRET", "VERCEL"]) delete process.env[key];
+
 let dateCounter = 0;
 function freshDate() {
   dateCounter += 1;
@@ -150,13 +153,11 @@ test("malformed bodies are rejected without a server error", async () => {
 });
 
 test("a Vercel deployment without storage refuses instead of using memory", async () => {
-  const saved = { ...process.env };
-  for (const key of ["BLOB_READ_WRITE_TOKEN", "BLOB_STORE_ID"]) delete process.env[key];
   process.env.VERCEL = "1";
   try {
     const { status, out } = await call(schedule.GET, "GET");
     assert.deepEqual([status, out.error], [503, "storage_not_configured"]);
   } finally {
-    process.env = saved;
+    delete process.env.VERCEL;
   }
 });

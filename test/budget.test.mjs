@@ -4,13 +4,12 @@ import { test } from "node:test";
 import { LOCAL_TTL_MS } from "../lib/doc-cache.js";
 
 const MONTH_HOURS = 24 * 30;
-const HOBBY_SIMPLE = 10_000;
 
 function source(name) {
   return readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
 }
 
-test("idle open tabs stay under half of the hobby Blob simple-operation cap even with no cache hits", () => {
+test("idle tabs stay within the monthly Supabase read RPC budget", () => {
   const poll = source("public/js/poll.js");
   const idleMinutes = Number(poll.match(/POLL_IDLE_MS = (\d+) \* 60 \* 1000/)[1]);
   const activeSeconds = Number(poll.match(/POLL_ACTIVE_MS = (\d+) \* 1000/)[1]);
@@ -21,11 +20,11 @@ test("idle open tabs stay under half of the hobby Blob simple-operation cap even
   assert.doesNotMatch(source("public/js/admin.js"), /setInterval|ADMIN_POLL_MS/);
   assert.doesNotMatch(source("public/js/app.js"), /setInterval/);
 
-  // One simple operation per poll, two tabs left open all month, cache never hits.
+  // 두 탭을 30일간 열어 두고 매번 캐시가 비면 폴링마다 cc_read를 한 번 호출한다.
   const uncached = (60 / idleMinutes) * MONTH_HOURS * 2;
-  assert.ok(uncached < HOBBY_SIMPLE / 2, `uncached idle month ${uncached}`);
+  assert.equal(uncached, 4_320);
 
-  // One shared document read per local TTL, however many tabs are open.
+  // 두 탭이 같은 인스턴스의 캐시를 쓰면 로컬 TTL마다 한 번 읽는다.
   const cached = MONTH_HOURS / (LOCAL_TTL_MS / 3_600_000);
-  assert.ok(cached < 1_500, `cached month ${cached}`);
+  assert.equal(cached, 720);
 });

@@ -11,7 +11,7 @@ export const POST = route(async (request) => {
 
 export const DELETE = route(async (request) => {
   const session = readAdminSession(request);
-  // 서명이 유효한 쿠키만 폐기 목록에 남긴다. 없는 세션은 Blob 을 건드리지 않는다.
+  // 서명이 유효한 쿠키만 폐기 목록에 남겨 불필요한 Supabase 호출을 줄인다.
   if (session) await updateDoc(getStore(), (doc) => revokeSession(doc, session));
   return json({ ok: true }, { headers: { "Set-Cookie": clearSessionCookie(request) } });
 });
