@@ -86,7 +86,8 @@
       <!-- STEP 1: 누구와 · 언제 (달력 → 사람별 가능 시간 → 시각) -->
       <div class="step-panel" id="step1">
         <p class="step-title">누구와, 언제 만날까요?</p>
-        <p class="hint">날짜를 누르고, 그날 가능한 시간 중 하나를 고른 뒤 만나는 시각을 정해주세요. 이미 신청된 시간은 자동으로 빠져요.</p>
+        <p class="hint">날짜를 누르고, 그날 가능한 시간 중 하나를 고른 뒤 만나는 시각을 정해주세요. 이미 신청된 시간은 자동으로 빠져요. 화면을 쓰는 동안에는 1분마다, 그냥 켜 두면 20분마다 다시 확인해요.</p>
+        <button type="button" class="week-today poll-refresh" id="reloadSchedule">가능한 시간 다시 확인</button>
         <p class="hint warn" id="step1Notice" role="alert"></p>
         <div id="calendar"></div>
         <div id="dayTimes"></div>
@@ -182,7 +183,8 @@
 
     <section class="card">
       <h2>📬 신청 현황 <span class="booking-count" id="bookingCount"></span></h2>
-      <p class="hint">누가 신청했는지 10초마다 자동으로 새로고침돼요.</p>
+      <p class="hint">마우스를 누르거나 스크롤하는 동안에는 1분마다, 그냥 켜 두면 20분마다 새 신청을 확인해요. 다른 탭에 있으면 멈추고, 돌아오면 다시 불러옵니다.</p>
+      <button type="button" class="week-today poll-refresh" id="refreshDashboardBtn">지금 새로고침</button>
       <div id="bookingList"></div>
     </section>
 
@@ -201,6 +203,7 @@
 </div>
 
 <script src="js/data.js"></script>
+<script src="js/poll.js"></script>
 <script src="js/app.js"></script>
 <script src="js/admin.js"></script>
 </body>

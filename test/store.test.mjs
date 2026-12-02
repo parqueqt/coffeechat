@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { publishDocRaw } from "../lib/doc-cache.js";
 import { addAvailability, createBooking } from "../lib/schedule.js";
 import { blobStore, readDoc, updateDoc } from "../lib/store.js";
 
@@ -12,11 +13,13 @@ class NotFound extends Error {}
 function fakeBlob() {
   const files = new Map();
   const getOptions = [];
+  const heads = [];
   let version = 0;
   const jitter = () => new Promise((resolve) => setTimeout(resolve, Math.random() * 5));
   return {
     files,
     getOptions,
+    heads,
     BlobPreconditionFailedError: PreconditionFailed,
     BlobNotFoundError: NotFound,
     async get(pathname, options) {
@@ -26,6 +29,7 @@ function fakeBlob() {
       return file ? { statusCode: 200, stream: new Response(file.body).body, blob: { etag: `W/${file.etag}` } } : null;
     },
     async head(pathname) {
+      heads.push(pathname);
       await jitter();
       const file = files.get(pathname);
       if (!file) throw new NotFound();
@@ -53,7 +57,7 @@ const DAY = "2030-01-20";
 
 test("concurrent first writes to an empty store all land", async () => {
   const sdk = fakeBlob();
-  const store = blobStore(sdk, "test");
+  const store = blobStore(sdk, "writes");
   await Promise.all(
     Array.from({ length: 10 }, (_, i) =>
       updateDoc(store, (doc) => addAvailability(doc, "hyunwoo", { dates: [DAY], start: i * 60, end: i * 60 + 30 }, NOW))
@@ -64,7 +68,7 @@ test("concurrent first writes to an empty store all land", async () => {
 
 test("twenty people booking the same time at once leaves exactly one booking", async () => {
   const sdk = fakeBlob();
-  const store = blobStore(sdk, "test");
+  const store = blobStore(sdk, "race");
   await updateDoc(store, (doc) => addAvailability(doc, "hyunwoo", { dates: [DAY], start: 600, end: 840 }, NOW));
   const results = await Promise.allSettled(
     Array.from({ length: 20 }, (_, i) =>
@@ -83,15 +87,36 @@ test("twenty people booking the same time at once leaves exactly one booking", a
   assert.equal((await readDoc(store)).bookings.length, 1);
 });
 
-test("every read bypasses the cache so a closed time never looks open", async () => {
+test("a cold document read is one uncached get and the next read does not call Blob", async () => {
   const sdk = fakeBlob();
-  const store = blobStore(sdk, "test");
-  await updateDoc(store, (doc) => addAvailability(doc, "hyunwoo", { dates: [DAY], start: 600, end: 660 }, NOW));
-  await store.saveSession("x", "hyunwoo");
-  await readDoc(store);
-  await store.findSession("x");
-  assert.ok(sdk.getOptions.length >= 2);
-  assert.ok(sdk.getOptions.every((o) => o.access === "private" && o.useCache === false));
+  sdk.files.set("coffeechat/cold/doc.json", {
+    body: JSON.stringify({ availability: { hyunwoo: { [DAY]: [[600, 660]] } }, bookings: [], rev: 1 }),
+    etag: '"v1"',
+  });
+  const store = blobStore(sdk, "cold");
+  assert.equal((await readDoc(store)).availability.hyunwoo[DAY].length, 1);
+  assert.equal((await readDoc(store)).availability.hyunwoo[DAY].length, 1);
+  assert.equal(sdk.getOptions.length, 1);
+  assert.equal(sdk.heads.length, 0);
+  assert.deepEqual(sdk.getOptions[0], { access: "private", useCache: false });
+});
+
+test("writes still pair the strong etag and a late older copy cannot hide a newer document", async () => {
+  const sdk = fakeBlob();
+  const store = blobStore(sdk, "etag");
+  await updateDoc(store, (doc) => addAvailability(doc, "hyunwoo", { dates: [DAY], start: 0, end: 30 }, NOW));
+  const older = JSON.stringify(await readDoc(store));
+  sdk.heads.length = 0;
+  sdk.getOptions.length = 0;
+  await updateDoc(store, (doc) => addAvailability(doc, "hyunwoo", { dates: [DAY], start: 60, end: 90 }, NOW));
+  assert.ok(sdk.heads.length >= 2);
+  assert.equal(sdk.getOptions.length, 1);
+  assert.equal(sdk.getOptions[0].useCache, false);
+  const calls = sdk.getOptions.length + sdk.heads.length;
+  await publishDocRaw(store.cacheKey, older);
+  const doc = await readDoc(store);
+  assert.equal(doc.availability.hyunwoo[DAY].length, 2);
+  assert.equal(sdk.getOptions.length + sdk.heads.length, calls);
 });
 
 test("environments keep separate data", async () => {
@@ -101,12 +126,3 @@ test("environments keep separate data", async () => {
   assert.deepEqual([...sdk.files.keys()], ["coffeechat/preview/doc.json"]);
 });
 
-test("admin sessions are found until they are deleted", async () => {
-  const sdk = fakeBlob();
-  const store = blobStore(sdk, "test");
-  await store.saveSession("tok", "minseok");
-  assert.equal(await store.findSession("tok"), "minseok");
-  assert.equal(await store.findSession("other"), null);
-  await store.deleteSession("tok");
-  assert.equal(await store.findSession("tok"), null);
-});

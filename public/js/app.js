@@ -323,7 +323,10 @@ $("#submitBtn").addEventListener("click", async () => {
 });
 
 // ---------- 일정 현황 로드 ----------
+let markSchedulePoll = () => {};
+
 async function loadSchedule() {
+  markSchedulePoll();
   try {
     const out = await callApi("/api/schedule", "GET");
     if (!out.ok) throw new Error(out.error);
@@ -337,9 +340,11 @@ async function loadSchedule() {
   if (!$("#step1").classList.contains("hidden") && !state.window) renderCalendar();
 }
 
+$("#reloadSchedule").addEventListener("click", () => { loadSchedule(); });
+
 // 시간을 고르기 전까지만 갱신한다. 고른 뒤에 다시 그리면 고른 표시가 흔들린다.
-setInterval(() => {
-  if (!document.hidden && !$("#app").classList.contains("hidden") && !$("#step1").classList.contains("hidden") && !state.window) {
-    loadSchedule();
-  }
-}, 15000);
+// 간격은 poll.js. 다른 탭이거나, 시간을 이미 골랐으면 부르지 않는다.
+markSchedulePoll = createPoller(
+  () => !document.hidden && !$("#app").classList.contains("hidden") && !$("#step1").classList.contains("hidden") && !state.window,
+  () => loadSchedule()
+);
